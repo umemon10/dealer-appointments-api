@@ -48,7 +48,9 @@ function createServer(store = createStore()) {
       route(store, req, res);
     } catch (err) {
       if (err instanceof AppointmentError) {
-        send(res, err.status, { error: err.message });
+        const body = { error: err.message };
+        if (err.cancellation) body.cancellation = err.cancellation;
+        send(res, err.status, body);
         return;
       }
       console.error(err);

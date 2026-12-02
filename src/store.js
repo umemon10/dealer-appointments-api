@@ -4,10 +4,11 @@ const { STATUSES } = require('./statuses');
 const { canCancel } = require('./policy');
 
 class AppointmentError extends Error {
-  constructor(message, status = 400) {
+  constructor(message, status = 400, cancellation) {
     super(message);
     this.name = 'AppointmentError';
     this.status = status;
+    this.cancellation = cancellation;
   }
 }
 
@@ -49,22 +50,25 @@ function createStore({ now = () => new Date(), appointments } = {}) {
 
   return {
     list() {
+      const currentTime = now();
       return [...items.values()]
         .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
-        .map((appointment) => ({ ...appointment }));
+        .map((appointment) => ({ ...appointment, cancellation: canCancel(appointment, currentTime) }));
     },
 
     get(id) {
-      return { ...find(id) };
+      const appointment = find(id);
+      return { ...appointment, cancellation: canCancel(appointment, now()) };
     },
 
     cancel(id) {
       const appointment = find(id);
-      const decision = canCancel(appointment, now());
-      if (!decision.allowed) throw new AppointmentError(decision.reason, 409);
+      const currentTime = now();
+      const decision = canCancel(appointment, currentTime);
+      if (!decision.allowed) throw new AppointmentError(decision.reason, 409, decision);
       appointment.status = STATUSES.CANCELED;
-      appointment.canceledAt = now().toISOString();
-      return { ...appointment };
+      appointment.canceledAt = currentTime.toISOString();
+      return { ...appointment, cancellation: canCancel(appointment, currentTime) };
     },
   };
 }
